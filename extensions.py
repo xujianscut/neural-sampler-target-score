@@ -54,7 +54,7 @@ class Ctrl(nn.Module):
         return u1 if u2 is None else u1 + u2
 
 
-def evaluate(ctrl, tgt, ref, a, s0=0.0):
+def evaluate(ctrl, tgt, ref, a, s0=0.0, near=None):
     xs = []
     for _ in range(max(1, a.n_eval//4096)):
         if hasattr(ctrl, '_fs_gamma'):
@@ -73,6 +73,10 @@ def evaluate(ctrl, tgt, ref, a, s0=0.0):
     if hasattr(tgt, 'extra'):
         out.update(tgt.extra(xs, ref))
     out['nonfinite'] = int((~torch.isfinite(xs).all(-1)).sum())
+    if near is not None:     # distance-aware coverage (nearcov.NearMetric)
+        nm = near(xs, ref)
+        out.update({k: v for k, v in nm.items() if k.startswith('near') or k == 'n_finite'})
+        out['_xs'] = xs.cpu()
     return out
 
 
@@ -311,12 +315,17 @@ if __name__ == '__main__':
     ap.add_argument('--new_rollouts', type=int, default=4)
     ap.add_argument('--snap_epochs', type=int, default=5)
     ap.add_argument('--spec', type=str, default='', help='kind:lo:hi[:coef];... (exp=spec)')
+    ap.add_argument('--near', action='store_true', help='also report near-mode coverage')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 
     tgt = GMM(d=a.d, K=a.K, sep=a.sep, seed=0) if a.target == 'gmm' else ManyWell(d=a.d, m=a.m)
     ref = tgt.sample(a.n_eval)
+    near = None
+    if a.near:
+        from nearcov import NearMetric
+        near = NearMetric(tgt)
     if a.exp == 'gatediag':
         arms = [(f'{k}:{lbl}', k, lo, hi) for k in ('add', 'add_init', 'add_fixed')
                 for lbl, lo, hi in [('full', 0, 1), ('[0,.5)', 0, .5), ('[.5,1)', .5, 1), ('[.9,1)', .9, 1)]]
@@ -356,13 +365,16 @@ if __name__ == '__main__':
                 ctrl, fl, traj = train_bms(kind, lo, hi, tgt, a, s, coef=coef)
             else:
                 ctrl, fl, traj = train_pis(kind, lo, hi, tgt, a, s, track=(a.exp in ('gatediag', 'spec')), coef=coef)
-            r = evaluate(ctrl, tgt, ref, a)
+            r = evaluate(ctrl, tgt, ref, a, near=near)
+            xs = r.pop('_xs', None)
+            if xs is not None:
+                torch.save(xs, a.out.replace('.json', f'__s{s}_{lbl}.pt'))
             r.update(arm=lbl, kind=kind, lo=lo, hi=hi, seed=s, final_loss=fl, wall=time.time()-t0,
                      train_traj=traj)
             if a.exp in ('gatediag', 'spec'):
                 r['profile'] = gate_profile(ctrl, tgt, a)
             results['runs'].append(r)
             print(f'[s{s}] {lbl:22s} modes={r["modes_covered"]}/{tgt.K} ta.25={r["ta0.25"]} '
-                  f'L1={r["mode_w_l1"]:.4f} ED={r["ed"]:.3f} ({r["wall"]:.0f}s)', flush=True)
+                  f'L1={r["mode_w_l1"]:.4f} ED={r["ed"]:.3f} near={r.get("near_cov", "-")}/{r.get("near_mass", float("nan")):.3f} ({r["wall"]:.0f}s)', flush=True)
             json.dump(results, open(a.out, 'w'))
     print('done', a.out)

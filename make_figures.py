@@ -11,12 +11,17 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import matplotlib.ticker
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 R = os.path.join(HERE, 'results')
 load = lambda f: json.load(open(os.path.join(R, f)))
-plt.rcParams.update({'font.size': 9, 'axes.titlesize': 9, 'axes.labelsize': 9,
-                     'xtick.labelsize': 8, 'ytick.labelsize': 8, 'legend.fontsize': 8})
+TW = 5.4                                    # text width of the manuscript, inches
+plt.rcParams.update({'font.size': 8.5, 'axes.titlesize': 9, 'axes.labelsize': 8.5,
+                     'xtick.labelsize': 7.5, 'ytick.labelsize': 7.5, 'legend.fontsize': 7.5,
+                     'pdf.fonttype': 42, 'axes.spines.top': False, 'axes.spines.right': False})
+GOOD, MID, BAD = '#1a7a3c', '#c98a0b', '#c0392b'
+ccol = lambda n: GOOD if n >= 7.5 else (MID if n >= 4.5 else BAD)
 
 
 def cov(runs, key):
@@ -28,32 +33,63 @@ def cov(runs, key):
 # --------------------------------------------------------------- Figure 1
 def fig_scatter():
     z = np.load(os.path.join(R, 'fig_samples.npz'))
-    panels = [('ref', 'exact target samples', None),
-              ('a_additive', 'score on $[0,1)$', 8),
-              ('win_050_100', 'score on $[0.5,1)$', 8),
-              ('win_050_075', 'score on $[0.5,0.75)$', 5),
-              ('win_090_100', 'score on $[0.9,1)$', 2),
-              ('win_000_050', 'score on $[0,0.5)$', 2),
-              ('b_noscore', 'no score', 2)]
-    fig, axes = plt.subplots(1, len(panels), figsize=(13.5, 2.35), sharex=True, sharey=True)
+    gate, window = load('results_gate.json'), load('results_window.json')
+    base = load('results_langparam.json')
+
+    def crange(runs, key):
+        v = [r[key]['modes_covered'] for r in runs if key in r]
+        assert v, key
+        return min(v), max(v)
+
+    rows = [((0.0, 1.0), crange(base, 'a_additive')),
+            ((0.5, 1.0), crange(gate, 'late_0.50')),
+            ((0.5, 0.75), crange(window, 'win_0.50_0.75')),
+            ((0.9, 1.0), crange(gate, 'late_0.90')),
+            ((0.0, 0.5), crange(gate, 'early_0.50')),
+            (None, crange(base, 'b_noscore'))]
+    lab = lambda c: (f'{c[0]}/8' if c[0] == c[1] else f'{c[0]}\u2013{c[1]}/8')
+    fig = plt.figure(figsize=(TW, 2.65))
+    gs = fig.add_gridspec(2, 4, width_ratios=[1.25, 0.42, 1, 1], wspace=0.06, hspace=0.30,
+                          left=0.115, right=0.995, top=0.86, bottom=0.15)
+    a = fig.add_subplot(gs[:, 0])
+    n = len(rows)
+    for i, (win, c) in enumerate(rows):
+        y = n - 1 - i
+        a.barh(y, 1.0, left=0, height=0.56, color='0.92', lw=0)
+        if win is not None:
+            a.barh(y, win[1] - win[0], left=win[0], height=0.56, color=ccol(c[1]), lw=0)
+        a.text(1.05, y, lab(c), va='center', ha='left', fontsize=8.5,
+               color=ccol(c[1]), fontweight='bold', clip_on=False)
+    a.set_yticks(range(n))
+    a.set_yticklabels([('none' if w is None else f'$[{w[0]:g},{w[1]:g})$')
+                       for w, _ in rows][::-1])
+    a.set_xlim(0, 1); a.set_ylim(-0.6, n - 0.4)
+    a.set_xticks([0, 0.5, 1]); a.set_xticklabels(['0', '0.5', '1'])
+    a.set_xlabel('trajectory time $t$')
+    a.spines['left'].set_visible(False); a.tick_params(axis='y', length=0)
+    a.set_title('(a) score active on', loc='left', pad=8)
+    a.text(1.05, n - 0.42, 'modes', ha='left', va='bottom', fontsize=7.5, color='0.4',
+           clip_on=False)
+
     modes = z['modes']
-    lim = np.abs(np.concatenate([z['ref'], modes])).max() * 1.12
-    for ax, (k, title, n) in zip(axes, panels):
-        x = z[k]
-        ax.scatter(x[:, 0], x[:, 1], s=1.0, alpha=0.16, color='#3b6ea5',
-                   linewidths=0, rasterized=True)
-        ax.scatter(modes[:, 0], modes[:, 1], s=42, facecolors='none',
-                   edgecolors='#c0392b', linewidths=1.1)
-        ax.set_title(title)
-        ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim)
-        ax.set_xticks([]); ax.set_yticks([]); ax.set_aspect('equal')
+    lim = np.abs(np.concatenate([z['ref'], modes])).max() * 1.05
+    panels = [('ref', 'exact samples', None), ('win_050_100', '$[0.5,1)$', rows[1][1]),
+              ('win_090_100', '$[0.9,1)$', rows[3][1]), ('win_000_050', '$[0,0.5)$', rows[4][1])]
+    axs = []
+    for k, (key, title, c) in enumerate(panels):
+        ax = fig.add_subplot(gs[k // 2, 2 + k % 2]); axs.append(ax)
+        x = z[key]
+        ax.scatter(x[:, 0], x[:, 1], s=1.2, alpha=0.22, color='#3b6ea5', lw=0, rasterized=True)
+        ax.scatter(modes[:, 0], modes[:, 1], s=26, facecolors='none', edgecolors=BAD, lw=1.0)
+        ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect('equal')
+        ax.set_xticks([]); ax.set_yticks([])
         for sp in ax.spines.values():
-            sp.set_linewidth(0.6); sp.set_color('0.6')
-        if n is not None:
-            c = '#1a7a3c' if n >= 8 else ('#b8860b' if n >= 5 else '#c0392b')
-            ax.set_xlabel(f'{n}/8 modes', color=c, fontweight='bold', labelpad=6)
-    fig.tight_layout(pad=0.3)
-    fig.savefig(os.path.join(HERE, 'fig_scatter.pdf'), bbox_inches='tight')
+            sp.set_visible(True); sp.set_linewidth(0.6); sp.set_color('0.6')
+        ax.set_title(title if c is None else f'{title}: {lab(c)}', fontsize=8.5, pad=2.5,
+                     color='0.15' if c is None else ccol(c[1]))
+    x0 = axs[0].get_position().x0
+    fig.text(x0, 0.955, '(b) samples (2-D projection)', fontsize=9, ha='left')
+    fig.savefig(os.path.join(HERE, 'fig_scatter.pdf'))
     plt.close(fig)
 
 
@@ -64,19 +100,19 @@ def fig_gate():
     full, none = cov(base, 'a_additive'), cov(base, 'b_noscore')
     taus = sorted({float(k.split('_')[1]) for r in gate for k in r if k.startswith('late_')})
 
-    fig, (a, b) = plt.subplots(1, 2, figsize=(11.0, 3.1))
+    fig, (a, b) = plt.subplots(1, 2, figsize=(TW, 2.9), gridspec_kw={'width_ratios': [1, 1.05]})
     a.plot(taus, [cov(gate, f'late_{t:.2f}') for t in taus], 'o-', color='#1f6fb4',
            label=r'score on $[\tau, 1)$')
     a.plot(taus, [cov(gate, f'early_{t:.2f}') for t in taus], 's-', color='#d62728',
            label=r'score on $[0, \tau)$')
     a.axhline(full, ls='--', lw=1.0, color='0.3')
     a.axhline(none, ls=':', lw=1.0, color='0.3')
-    a.text(0.985, full - 0.45, 'score everywhere', fontsize=7.5, color='0.4', ha='right')
-    a.text(0.985, none + 0.20, 'no score', fontsize=7.5, color='0.4', ha='right')
+    a.text(0.985, full - 0.55, 'score everywhere', fontsize=7, color='0.4', ha='right')
+    a.text(0.985, none + 0.25, 'no score', fontsize=7, color='0.4', ha='right')
     a.set_xlabel(r'gate cutoff $\tau$'); a.set_ylabel('modes covered (of 8)')
     a.set_ylim(0, 8.7); a.grid(alpha=0.25, lw=0.5)
-    a.legend(frameon=True, framealpha=0.9, loc='center left')
-    a.set_title('(a) gate sweep')
+    a.legend(frameon=False, loc='center right', bbox_to_anchor=(1.0, 0.55), handlelength=1.6)
+    a.set_title('(a) gate sweep', loc='left')
 
     # every window we ran, as a bar coloured by coverage
     bars = [((0.0, 1.0), full), ((0.0, 0.75), cov(gate, 'early_0.75')),
@@ -96,16 +132,17 @@ def fig_gate():
         col = ('#2b3a8f' if c >= 8 else '#8fc7e8' if c >= 5 else
                '#f5c26b' if c > 2.5 else '#f0884b')
         b.barh(y, hi - lo, left=lo, height=0.62, color=col, edgecolor='0.35', lw=0.5)
-        b.text(1.02, y, f'{c:g}/8', fontsize=7.5, va='center', transform=
+        b.text(1.02, y, f'{c:g}', fontsize=7, va='center', transform=
                b.get_yaxis_transform())
     b.axvspan(0.5, 0.75, color='0.55', alpha=0.16, lw=0, zorder=0)
-    b.text(0.625, len(rows) - 0.25, r'$t \approx [0.5, 0.75]$', fontsize=7.5,
+    b.text(0.625, len(rows) - 0.25, r'$t \approx [0.5, 0.75]$', fontsize=7,
            color='0.35', ha='center')
     b.set_yticks(range(len(rows)))
     b.set_yticklabels([f'$[{lo:g}, {hi:g})$' for (lo, hi), _ in rows][::-1])
     b.set_xlim(0, 1); b.set_ylim(-0.7, len(rows) + 0.3)
     b.set_xlabel('trajectory time $t$')
-    b.set_title('(b) which windows carry the signal')
+    b.set_title('(b) every window: mean modes of 8', loc='left')
+    b.tick_params(axis='y', labelsize=7, length=0); b.spines['left'].set_visible(False)
     fig.tight_layout(pad=0.5)
     fig.savefig(os.path.join(HERE, 'fig_gate.pdf'), bbox_inches='tight')
     plt.close(fig)
@@ -115,7 +152,7 @@ def fig_gate():
 def fig_scaling():
     seps = [4.5, 6.0, 7.5, 9.0]
     colors = {4.5: '#2ca02c', 6.0: '#1f6fb4', 7.5: '#ff7f0e', 9.0: '#d62728'}
-    fig, (a, b) = plt.subplots(1, 2, figsize=(11.0, 3.1))
+    fig, (a, b) = plt.subplots(1, 2, figsize=(TW, 2.75))
     brackets = {}
     for sep in seps:
         runs = []
@@ -133,7 +170,7 @@ def fig_scaling():
         ws.append(1.0); mean.append(np.mean(full)); lo.append(min(full)); hi.append(max(full))
         Reuc = sep * np.sqrt(2)                       # distance between adjacent mode means
         a.plot(ws, mean, 'o-', ms=3.5, lw=1.4, color=colors[sep],
-               label=f'radius {sep:g} ($R = {Reuc:.1f}$)')
+               label=f'radius {sep:g}')
         a.fill_between(ws, lo, hi, color=colors[sep], alpha=0.18, lw=0)
         # score-free baseline, from the same two seeds the main table reports
         free = [r['b_noscore']['modes_covered'] for r in coarse if 'b_noscore' in r]
@@ -142,13 +179,15 @@ def fig_scaling():
         below = [w for w in ws if not ok or w < ok[0]]
         brackets[sep] = (max(below) if below else 0.0, ok[0] if ok else None)
     a.axhline(7.5, ls='--', lw=0.9, color='0.35')
-    a.text(0.985, 0.885, r'threshold: mean $\geq 7.5/8$', fontsize=7.5, color='0.35',
-           ha='right', va='top', transform=a.transAxes)
+    a.text(0.02, 7.62, r'threshold $7.5/8$', fontsize=6.5, color='0.35', ha='left', va='bottom')
     a.set_xscale('log'); a.set_ylim(0, 8.7)
-    a.set_xlabel('window width $w$ (score on $[1-w, 1)$)')
+    a.set_xlabel('width $w$ of the window $[1-w,1)$')
     a.set_ylabel('modes covered (of 8)')
-    a.grid(alpha=0.25, lw=0.5); a.legend(frameon=True, framealpha=0.9, loc='upper left')
-    a.set_title('(a) coverage vs window width (band = seed range)')
+    a.grid(alpha=0.25, lw=0.5)
+    a.legend(frameon=False, loc='upper left', bbox_to_anchor=(0.0, 0.9), fontsize=6.5, handlelength=1.2)
+    a.set_xticks([0.02, 0.05, 0.1, 0.25, 0.5, 1]); a.set_xticklabels(['0.02', '0.05', '0.1', '0.25', '0.5', '1'])
+    a.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    a.set_title('(a) coverage vs window width', loc='left')
 
     for sep in seps:
         lo, hi = brackets[sep]
@@ -159,19 +198,23 @@ def fig_scaling():
     lo6, hi6 = brackets[6.0]
     k = np.sqrt(lo6 * hi6) / 36.0
     xs = np.logspace(np.log10(4.5 ** 2 * 0.8), np.log10(9 ** 2 * 1.25), 50)
-    b.plot(xs, k * xs, 'k--', lw=1.1, label=r'$w_{\min} \propto R^2$, anchored at radius 6')
-    b.annotate('unbounded above', xy=(81 * 0.93, brackets[9.0][0] * 1.6), xytext=(46, 2.15),
-               fontsize=7.5, color='#d62728', ha='center',
+    b.plot(xs, k * xs, 'k--', lw=1.1, label=r'$\propto R^2$ reference')
+    b.annotate('open above', xy=(81 * 0.93, brackets[9.0][0] * 1.6), xytext=(45, 2.0),
+               fontsize=6.5, color='#d62728', ha='center',
                arrowprops=dict(arrowstyle='->', color='#d62728', lw=0.9))
-    b.annotate('partially degenerate:\nscore-free covers 3/8', xy=(4.5 ** 2, brackets[4.5][0]),
-               xytext=(33, 0.082), fontsize=7.5, color='#2ca02c', ha='center', va='bottom',
+    b.annotate('score-free\ncovers 3/8', xy=(4.5 ** 2, brackets[4.5][0]),
+               xytext=(36, 0.075), fontsize=6.5, color='#2ca02c', ha='center', va='bottom',
                arrowprops=dict(arrowstyle='->', color='#2ca02c', lw=0.9))
     b.set_ylim(0.06, 3.2)
     b.set_xscale('log'); b.set_yscale('log')
     b.set_xlabel('$R^2$'); b.set_ylabel(r'$w_{\min}$')
     b.grid(alpha=0.25, lw=0.5, which='both')
-    b.legend(frameon=True, framealpha=0.9, loc='upper left')
-    b.set_title('(b) threshold against the predicted scaling')
+    b.legend(frameon=False, loc='lower right', fontsize=6.5)
+    b.set_xticks([20, 30, 40, 60, 80]); b.set_xticklabels(['20', '30', '40', '60', '80'])
+    b.set_yticks([0.1, 0.2, 0.5, 1, 2]); b.set_yticklabels(['0.1', '0.2', '0.5', '1', '2'])
+    b.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    b.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    b.set_title('(b) bracketed threshold', loc='left')
     fig.tight_layout(pad=0.5)
     fig.savefig(os.path.join(HERE, 'fig_scaling.pdf'), bbox_inches='tight')
     plt.close(fig)

@@ -13,8 +13,10 @@ import matplotlib.pyplot as plt
 HERE = os.path.dirname(os.path.abspath(__file__))
 files = sorted(glob.glob(os.path.join(HERE, 'ext', 'res', 'track_s*.json')))
 assert files, 'no ext/res/track_s*.json found'
-plt.rcParams.update({'font.size': 9, 'axes.titlesize': 9, 'axes.labelsize': 9,
-                     'xtick.labelsize': 8, 'ytick.labelsize': 8, 'legend.fontsize': 7})
+plt.rcParams.update({'font.size': 8.5, 'axes.titlesize': 9, 'axes.labelsize': 8.5,
+                     'xtick.labelsize': 7.5, 'ytick.labelsize': 7.5, 'legend.fontsize': 7.5,
+                     'pdf.fonttype': 42, 'axes.spines.top': False, 'axes.spines.right': False})
+TW = 5.4                                    # text width of the manuscript, inches
 STYLE = {  # spec -> (label, colour, linestyle, shown in panel a)
     'add:0:1':         ('learned, $[0,1)$',        '#2066a8', '-',  True),
     'add:0.5:1':       ('learned, $[0.5,1)$',      '#2a9d8f', '-',  True),
@@ -22,7 +24,7 @@ STYLE = {  # spec -> (label, colour, linestyle, shown in panel a)
     'add_fixed:0:0.5': ('fixed $\\sigma^2$, $[0,0.5)$', '#c8553d', '--', False),
     'none:0:1':        ('no score',                '#888888', ':',  False),
 }
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 2.9))
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(TW, 2.55))
 seen = set()
 for f in files:
     R = json.load(open(f))
@@ -41,9 +43,12 @@ for ax in (ax1, ax2):
     ax.set_xlim(0, max(its))
     ax.axvline(100, color='#bbbbbb', lw=0.6)
     ax.set_xlabel('update')
-ax1.set_ylabel('mean $|\\mathrm{NN}_2(t)|$ inside window'); ax1.set_title('(a) learned coefficient')
-ax2.set_ylabel('modes covered (of 8)'); ax2.set_ylim(0, 8.4); ax2.set_title('(b) coverage during training')
-ax1.legend(frameon=False, loc='upper left'); ax2.legend(frameon=False, loc='center right')
-fig.tight_layout()
+ax1.set_ylabel('mean $|\\mathrm{NN}_2(t)|$ in window'); ax1.set_title('(a) learned coefficient', loc='left')
+ax2.set_ylabel('modes covered (of 8)'); ax2.set_ylim(0, 8.4); ax2.set_title('(b) coverage', loc='left')
+h, l = ax2.get_legend_handles_labels()
+order = [l.index(s) for s in [STYLE[k][0] for k in ('add:0:1', 'add:0.5:1', 'add:0:0.5', 'add_fixed:0:0.5', 'none:0:1')]]
+fig.legend([h[i] for i in order], [l[i] for i in order], loc='lower center', ncol=3,
+           frameon=False, fontsize=7.5, handlelength=2.0, columnspacing=1.2)
+fig.tight_layout(rect=(0, 0.14, 1, 1))
 fig.savefig(os.path.join(HERE, 'fig_early.pdf'))
 print('wrote fig_early.pdf from', len(files), 'files')
