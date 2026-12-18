@@ -21,8 +21,8 @@ extensions.py              gate diagnostics, fixed coefficient, higher dimension
                            window sweep, Adjoint Sampling, Flow Sampling, BMS
 diagnose_as_divergence.py  traces the fixed-coefficient divergence under Adjoint Sampling
 aggregate.py               per-arm, per-seed summaries of the extension results
-make_figures.py            Figures 1, 3 and F.4 from results/
-make_fig_early.py          Figure 2 from ext/res/track_s*.json
+make_figures.py            Figures 1, 2 and 4 from results/
+make_fig_early.py          Figure 3 from ext/res/track_s*.json
 sweeps/                    exact command lines behind results/
 ext/commands.sh            exact command lines behind every file in ext/res*/
 results/                   raw outputs of run_experiment.py (+ fig_samples.npz for Figure 1)
@@ -63,12 +63,12 @@ drift may see `grad log pi(x)`:
 | flag / file | what it varies | paper |
 |---|---|---|
 | default; `results_langparam*.json` | the seven arms above | Table 1 |
-| `--gate_sweep`; `results_gate.json` | score on `[tau,1)` and on `[0,tau)` | Table 2, Fig. F.4 |
-| `--window_sweep`; `results_window.json` | score on an arbitrary window `[lo,hi)` | Table B.7 |
-| `--feat_sweep`; `feat_gate.json` | the same time-gating on the score as an input feature | Table B.8 |
-| `--scale_sweep`; `scale_*`, `fine_*`, `seed_*` | window width against mode separation `R` | Fig. 3, Tables F.11, F.12 |
-| `--target mw`; `results_lp_mw.json`, `mw_ta.json` | Many-Well instead of the Gaussian mixture | Table A.6 |
-| `--steps`; `horizon_*.json` | 5x and 10x the training horizon | Table J.13 |
+| `--gate_sweep`; `results_gate.json` | score on `[tau,1)` and on `[0,tau)` | Table 3, Fig. 2 |
+| `--window_sweep`; `results_window.json` | score on an arbitrary window `[lo,hi)` | Table 4 |
+| `--feat_sweep`; `feat_gate.json` | the same time-gating on the score as an input feature | Table 5 |
+| `--scale_sweep`; `scale_*`, `fine_*`, `seed_*` | window width against mode separation `R` | Fig. 4, Tables 8, 9 |
+| `--target mw`; `results_lp_mw.json`, `mw_ta.json` | Many-Well instead of the Gaussian mixture | Table 2 |
+| `--steps`; `horizon_*.json` | 5x and 10x the training horizon | Table 6 |
 
 ```bash
 cd sweeps
@@ -90,21 +90,21 @@ coefficient, zero initialisation), `add_init` (learned, bias initialised at `sig
 
 | files in `ext/` | experiment | paper |
 |---|---|---|
-| `res/track_s*` | coefficient magnitude and coverage during training | Fig. 2 |
-| `res/gatediag_s*`, `res/fixA_*`, `res/fixB_*` | learned vs bias-initialised vs fixed coefficient, by window | Table 3 |
-| `res/adj_gmm_*`, `res/adjfix_*`, `res2/fs_gmm_*`, `res2/bms0_gmm_*`, `res2/bms10_gmm_*` | five objectives on the GMM | Table 4 |
-| `res/dim_*`, `res/long_*`, `res/fixd64*`, `res/fixd128*`, `res2/*_d64_*` | higher dimension and more modes | Table 5 |
+| `res/track_s*` | coefficient magnitude and coverage during training | Fig. 3 |
+| `res/gatediag_s*`, `res/fixA_*`, `res/fixB_*` | learned vs bias-initialised vs fixed coefficient, by window | Table 7 |
+| `res/adj_gmm_*`, `res/adjfix_*`, `res2/fs_gmm_*`, `res2/bms0_gmm_*`, `res2/bms10_gmm_*` | five objectives on the GMM | Table 11 |
+| `res/dim_*`, `res/long_*`, `res/fixd64*`, `res/fixd128*`, `res2/*_d64_*` | higher dimension and more modes | Table 12 |
 | `res/fixsep75_*`, `res/fixsep9_*` | fixed coefficient at larger mode separation | Section 8 |
-| `res/mwgate_*`, `res/fixmw_*`, `res/adj_mw_*`, `res2/*_mw_*` | Many-Well window sweep and other objectives | Table C.9, Section 9 |
-| `res3/*`, `res4/*` | Many-Well at `d=50` under five objectives; `T=100` stability check | Table C.10 |
+| `res/mwgate_*`, `res/fixmw_*`, `res/adj_mw_*`, `res2/*_mw_*` | Many-Well window sweep and other objectives | Table 10, Section 9 |
+| `res3/*`, `res4/*` | Many-Well at `d=50` under five objectives; `T=100` stability check | Table 13 |
 
 ```bash
 cd ext
 bash commands.sh          # every run; each line is an independent job
 cd ..
 python aggregate.py       # per-seed summary of ext/res*
-python make_fig_early.py  # Figure 2
-python make_figures.py    # Figures 1, 3 and F.4
+python make_fig_early.py  # Figure 3
+python make_figures.py    # Figures 1, 2 and 4
 ```
 
 Flow Sampling has no public implementation; `extensions.py` follows Algorithm 1 of the
