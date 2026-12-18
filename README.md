@@ -1,7 +1,7 @@
 # When Does a Neural Sampler Actually Need the Target Score?
 
 Code and raw results for the paper *When Does a Neural Sampler Actually Need the Target
-Score? Isolating the Role of Langevin Parameterisation* (Jian Xu).
+Score? Isolating the Role of Langevin Parameterisation* (Jian Xu, Delu Zeng, Qibin Zhao).
 
 Most neural samplers for unnormalised densities add the target score to their drift,
 `u = NN1(x,t) + NN2(t) * grad log pi(x)`. The experiments here vary only the score's
